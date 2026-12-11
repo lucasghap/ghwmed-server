@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Put, UseGuards, UsePipes } from '@nestjs/common';
+import { ZodValidationPipe } from 'nestjs-zod';
 import { AuthUser, CurrentUser } from 'src/auth/jwt/current-user';
 import { JwtGuard } from 'src/auth/jwt/jwt-guard';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -10,12 +11,14 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
-  create(@Body() { name, cpf, email, password }: CreateUserDto) {
+  @UsePipes(ZodValidationPipe)
+  create(@Body() { name, cpf, email, password, providerCode }: CreateUserDto) {
     return this.usersService.create({
       name,
       cpf,
       email,
-      password
+      password,
+      providerCode
     });
   }
 

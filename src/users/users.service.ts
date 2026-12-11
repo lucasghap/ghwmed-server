@@ -1,18 +1,80 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { hash } from 'bcryptjs';
+import { OracleService } from 'src/oracle/oracle.service';
 import { PrismaService } from 'src/prima.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
+interface ProviderMv {
+  id: number
+  cpf: string | number | null
+  name: string
+}
+
+/** MV stores the CPF as a number, so leading zeros are gone. */
+function normalizeCpf(value: string | number | null | undefined) {
+  return String(value ?? '')
+    .replace(/\D/g, '')
+    .padStart(11, '0')
+}
+
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private oracle: OracleService,
+  ) {}
 
-  async create({ name, cpf, email, password }: CreateUserDto) {
+  /**
+   * Self-service sign-up is only allowed for someone who already exists in MV
+   * as an active provider: the code has to exist and its CPF has to be the one
+   * being registered. Without this, anyone could create a portal account.
+   */
+  private async assertProviderOwnsCpf(providerCode: string, cpf: string) {
+    const results = await this.oracle.query<ProviderMv[]>(
+      `
+        SELECT
+          cd_prestador "id",
+          nr_cpf_cgc "cpf",
+          nm_prestador "name"
+        FROM dbamv.prestador
+        WHERE prestador.cd_prestador = :providerCode
+        AND prestador.tp_situacao = 'A'
+      `,
+      { providerCode: Number(providerCode) },
+    )
+
+    const provider = results?.[0]
+
+    if (!provider) {
+      throw new BadRequestException(
+        'Código de prestador não encontrado na base do MV ou inativo',
+      )
+    }
+
+    const providerCpf = normalizeCpf(provider.cpf)
+
+    if (providerCpf === '00000000000') {
+      throw new BadRequestException(
+        'O prestador informado não possui CPF cadastrado no MV. Procure o setor responsável.',
+      )
+    }
+
+    if (providerCpf !== normalizeCpf(cpf)) {
+      throw new BadRequestException(
+        'O CPF informado não corresponde ao código de prestador',
+      )
+    }
+  }
+
+  async create({ name, cpf, email, password, providerCode }: CreateUserDto) {
+    await this.assertProviderOwnsCpf(providerCode, cpf);
+
     const emailAlreadyExists = await this.prisma.user.findUnique({
       where: {
         email,
