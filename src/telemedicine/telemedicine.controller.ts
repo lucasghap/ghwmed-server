@@ -19,20 +19,36 @@ import {
   SearchPatientsDto,
   searchPatientsSchema,
 } from './dto/search-patients.dto';
+import {
+  AllowWhenDisabled,
+  TelemedicineAccessGuard,
+} from './telemedicine-access.guard';
+import { TelemedicineAccessService } from './telemedicine-access.service';
 import { TelemedicineService } from './telemedicine.service';
 
 @Controller('telemedicine')
-@UseGuards(JwtGuard, RolesGuard)
+@UseGuards(JwtGuard, RolesGuard, TelemedicineAccessGuard)
 @Roles(...CLINICAL_ROLES)
 export class TelemedicineController {
-  constructor(private readonly telemedicineService: TelemedicineService) {}
+  constructor(
+    private readonly telemedicineService: TelemedicineService,
+    private readonly access: TelemedicineAccessService,
+  ) {}
+
+  // O front usa esta rota para mostrar ou esconder o card Teleconsulta
+  @Get('access')
+  @AllowWhenDisabled()
+  async getAccess(@CurrentUser() user: AuthUser) {
+    return { enabled: await this.access.isEnabled(user.id) };
+  }
 
   @Get('patients')
   searchPatients(
     @Query(new ZodValidationPipe(searchPatientsSchema))
     query: SearchPatientsDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.telemedicineService.searchPatients(query.search);
+    return this.telemedicineService.searchPatients(user.id, query.search);
   }
 
   @Post('rooms')

@@ -74,6 +74,40 @@ describe('GhealthwayClient', () => {
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
+  it('envia o id do médico no header só quando ele é informado', async () => {
+    process.env.GHEALTHWAY_API_URL = 'http://localhost:3333';
+    process.env.GHEALTHWAY_API_KEY = 'ghw_chave';
+    request.mockResolvedValue({ data: { patients: [] } });
+    const client = new GhealthwayClient();
+
+    await client.searchPatients('dan', 'doctor-1');
+    await client.getPatient('p1');
+
+    expect(request.mock.calls[0][0].headers).toEqual({
+      'x-api-key': 'ghw_chave',
+      'x-gtele-actor-id': 'doctor-1',
+    });
+    expect(request.mock.calls[1][0].headers).toEqual({
+      'x-api-key': 'ghw_chave',
+    });
+  });
+
+  it('consulta se o módulo GTele está habilitado na unidade da API key', async () => {
+    process.env.GHEALTHWAY_API_URL = 'http://localhost:3333';
+    process.env.GHEALTHWAY_API_KEY = 'ghw_chave';
+    request.mockResolvedValueOnce({ data: { enabled: true } });
+
+    await expect(new GhealthwayClient().getGteleStatus()).resolves.toEqual({
+      enabled: true,
+    });
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: '/gtele/integration/status',
+        headers: { 'x-api-key': 'ghw_chave' },
+      }),
+    );
+  });
+
   it('busca pacientes com a API key da unidade e mapeia 404', async () => {
     process.env.GHEALTHWAY_API_URL = 'http://localhost:3333';
     process.env.GHEALTHWAY_API_KEY = 'ghw_chave';

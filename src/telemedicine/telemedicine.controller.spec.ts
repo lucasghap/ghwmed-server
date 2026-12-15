@@ -4,6 +4,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtGuard } from 'src/auth/jwt/jwt-guard';
 import { RolesGuard } from 'src/auth/roles.guard';
 import { CLINICAL_ROLES } from './clinical-roles';
+import { TelemedicineAccessGuard } from './telemedicine-access.guard';
 import { TelemedicineController } from './telemedicine.controller';
 
 const ROUTES = [
@@ -30,10 +31,10 @@ function contextFor(route: (typeof ROUTES)[number]) {
 }
 
 describe('TelemedicineController', () => {
-  it('protege o controller com JwtGuard e RolesGuard', () => {
+  it('protege o controller com JwtGuard, RolesGuard e a checagem do módulo', () => {
     const guards = Reflect.getMetadata(GUARDS_METADATA, TelemedicineController);
 
-    expect(guards).toEqual([JwtGuard, RolesGuard]);
+    expect(guards).toEqual([JwtGuard, RolesGuard, TelemedicineAccessGuard]);
   });
 
   it('libera só o papel clínico DOCTOR', () => {

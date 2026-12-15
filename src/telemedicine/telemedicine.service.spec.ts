@@ -27,7 +27,16 @@ const room = (overrides = {}) => ({
 });
 
 function setup() {
-  const prisma = { user: { findUnique: jest.fn().mockResolvedValue(doctor) } };
+  const prisma = {
+    user: { findUnique: jest.fn().mockResolvedValue(doctor) },
+    platformSettings: {
+      findUnique: jest.fn().mockResolvedValue({
+        primary_color: '#0A84FF',
+        secondary_color: '#12AB34',
+        header_logo_path: null,
+      }),
+    },
+  };
   const gtele = {
     createRoom: jest.fn().mockResolvedValue(room()),
     listRooms: jest.fn().mockResolvedValue([]),
@@ -55,7 +64,7 @@ describe('TelemedicineService', () => {
   it('devolve só a lista de pacientes da busca', async () => {
     const { service } = setup();
 
-    await expect(service.searchPatients('dan')).resolves.toEqual([
+    await expect(service.searchPatients('doctor-1', 'dan')).resolves.toEqual([
       { id: 'patient-1', name: 'Daniel', cpf_masked: '***' },
     ]);
   });
@@ -65,7 +74,7 @@ describe('TelemedicineService', () => {
 
     await service.createRoom('doctor-1', 'patient-1');
 
-    expect(ghealthway.getPatient).toHaveBeenCalledWith('patient-1');
+    expect(ghealthway.getPatient).toHaveBeenCalledWith('patient-1', 'doctor-1');
     expect(gtele.createRoom).toHaveBeenCalledWith({
       health_unit_id: 'unit-1',
       patient_external_id: 'patient-1',
@@ -138,8 +147,34 @@ describe('TelemedicineService', () => {
       role: 'doctor',
       identity: 'doctor-1',
       name: 'Dra. Ana',
-      theme: { kind: 'gdoctor' },
+      theme: {
+        kind: 'gdoctor',
+        primary_color: '#0A84FF',
+        secondary_color: '#12AB34',
+      },
       return_url: 'http://localhost:3400/telemedicine',
+    });
+  });
+
+  it('não busca o branding quando a sala é de outro médico', async () => {
+    const { service, prisma, gtele } = setup();
+    gtele.getRoom.mockResolvedValue(room({ doctor_external_id: 'doctor-2' }));
+
+    await expect(
+      service.createTicket('doctor-1', 'room-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prisma.platformSettings.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('usa o tema padrão do gdoctor quando não há branding configurado', async () => {
+    const { service, prisma, gtele } = setup();
+    prisma.platformSettings.findUnique.mockResolvedValue(null);
+
+    await service.createTicket('doctor-1', 'room-1');
+
+    expect(gtele.createTicket.mock.calls[0][1].theme).toEqual({
+      kind: 'gdoctor',
     });
   });
 

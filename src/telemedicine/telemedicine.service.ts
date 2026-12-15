@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/prima.service';
+import { buildGdoctorTheme } from './gdoctor-theme';
 import { GhealthwayClient } from './ghealthway.client';
 import { GteleClient, GteleRoom } from './gtele.client';
 
@@ -13,8 +14,8 @@ export class TelemedicineService {
     private readonly ghealthway: GhealthwayClient,
   ) {}
 
-  async searchPatients(search: string) {
-    const { patients } = await this.ghealthway.searchPatients(search);
+  async searchPatients(userId: string, search: string) {
+    const { patients } = await this.ghealthway.searchPatients(search, userId);
 
     return patients;
   }
@@ -22,7 +23,7 @@ export class TelemedicineService {
   async createRoom(userId: string, patientId: string) {
     const doctor = await this.findDoctor(userId);
     // Nome e unidade do paciente vêm sempre do Ghealthway, nunca do front
-    const patient = await this.ghealthway.getPatient(patientId);
+    const patient = await this.ghealthway.getPatient(patientId, userId);
 
     // Um médico não abre duas salas ativas com o mesmo paciente
     const activeRooms = await this.listRooms(userId);
@@ -61,12 +62,21 @@ export class TelemedicineService {
       this.findDoctor(userId),
       this.findOwnRoom(userId, roomId),
     ]);
+    // Só depois de confirmar que a sala é do médico
+    const branding = await this.prisma.platformSettings.findUnique({
+      where: { id: 'default' },
+      select: {
+        primary_color: true,
+        secondary_color: true,
+        header_logo_path: true,
+      },
+    });
 
     return this.gtele.createTicket(room.id, {
       role: 'doctor',
       identity: doctor.id,
       name: doctor.name,
-      theme: { kind: 'gdoctor' },
+      theme: buildGdoctorTheme(branding),
       return_url: returnUrl,
     });
   }

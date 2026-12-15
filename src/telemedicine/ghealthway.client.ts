@@ -17,7 +17,8 @@ const GHEALTHWAY_REQUEST_TIMEOUT_MS = 10000;
 // Busca de pacientes no ghealthway_v2. A unidade vem da API key, nunca do front.
 @Injectable()
 export class GhealthwayClient {
-  searchPatients(search: string) {
+  // `actorId` é o médico logado: o Ghealthway confere se ele é testador quando o módulo está desligado
+  searchPatients(search: string, actorId?: string) {
     return this.request<{
       health_unit_id: string;
       patients: GhealthwayPatient[];
@@ -25,17 +26,30 @@ export class GhealthwayClient {
       method: 'GET',
       url: '/gtele/integration/patients',
       params: { search },
+      actorId,
     });
   }
 
-  getPatient(patientId: string) {
+  // Diz se a unidade da API key tem o módulo GTele habilitado no Ghealthway
+  getGteleStatus() {
+    return this.request<{ enabled: boolean }>({
+      method: 'GET',
+      url: '/gtele/integration/status',
+    });
+  }
+
+  getPatient(patientId: string, actorId?: string) {
     return this.request<GhealthwayPatient & { health_unit_id: string }>({
       method: 'GET',
       url: `/gtele/integration/patients/${encodeURIComponent(patientId)}`,
+      actorId,
     });
   }
 
-  private async request<T>(config: AxiosRequestConfig): Promise<T> {
+  private async request<T>(
+    config: AxiosRequestConfig & { actorId?: string },
+  ): Promise<T> {
+    const { actorId, ...axiosConfig } = config;
     const baseURL = process.env.GHEALTHWAY_API_URL?.trim();
     const apiKey = process.env.GHEALTHWAY_API_KEY?.trim();
 
@@ -47,9 +61,12 @@ export class GhealthwayClient {
 
     try {
       const response = await axios.request<T>({
-        ...config,
+        ...axiosConfig,
         baseURL: baseURL.replace(/\/+$/, ''),
-        headers: { 'x-api-key': apiKey },
+        headers: {
+          'x-api-key': apiKey,
+          ...(actorId ? { 'x-gtele-actor-id': actorId } : {}),
+        },
         timeout: GHEALTHWAY_REQUEST_TIMEOUT_MS,
       });
 

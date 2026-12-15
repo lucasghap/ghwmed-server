@@ -32,11 +32,19 @@ export type CreateGteleRoomPayload = {
   doctor_cpf?: string;
 };
 
+export type GteleTheme = {
+  kind: 'gdoctor';
+  primary_color?: string;
+  secondary_color?: string;
+  logo_url?: string;
+  unit_name?: string;
+};
+
 export type CreateGteleTicketPayload = {
   role: 'doctor';
   identity: string;
   name: string;
-  theme: { kind: 'gdoctor' };
+  theme: GteleTheme;
   return_url?: string;
 };
 
