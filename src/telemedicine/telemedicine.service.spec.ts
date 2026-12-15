@@ -76,6 +76,17 @@ describe('TelemedicineService', () => {
     });
   });
 
+  it('não envia doctor_cpf quando o médico não tem CPF cadastrado', async () => {
+    const { service, prisma, gtele } = setup();
+    prisma.user.findUnique.mockResolvedValue({ ...doctor, cpf: null });
+
+    await service.createRoom('doctor-1', 'patient-1');
+
+    expect(gtele.createRoom).toHaveBeenCalledWith(
+      expect.objectContaining({ doctor_cpf: undefined }),
+    );
+  });
+
   it('reaproveita a sala ativa do mesmo paciente em vez de criar outra', async () => {
     const { service, gtele } = setup();
     gtele.listRooms.mockResolvedValue([room({ id: 'room-9' })]);

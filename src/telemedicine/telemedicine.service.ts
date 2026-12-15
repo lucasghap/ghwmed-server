@@ -40,7 +40,8 @@ export class TelemedicineService {
       patient_name: patient.name,
       doctor_external_id: doctor.id,
       doctor_name: doctor.name,
-      doctor_cpf: doctor.cpf,
+      // O cpf do User é opcional; o gtele-server rejeita null
+      doctor_cpf: doctor.cpf ?? undefined,
     });
   }
 
