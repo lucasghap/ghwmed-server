@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { RolesGuard } from 'src/auth/roles.guard';
 import { PrismaService } from 'src/prima.service';
 import { GhealthwayClient } from './ghealthway.client';
 import { GteleClient } from './gtele.client';
@@ -12,6 +13,7 @@ import { TelemedicineService } from './telemedicine.service';
     GteleClient,
     GhealthwayClient,
     PrismaService,
+    RolesGuard,
   ],
 })
 export class TelemedicineModule {}

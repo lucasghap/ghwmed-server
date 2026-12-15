@@ -10,6 +10,9 @@ import {
 import { ZodValidationPipe } from 'nestjs-zod';
 import { AuthUser, CurrentUser } from 'src/auth/jwt/current-user';
 import { JwtGuard } from 'src/auth/jwt/jwt-guard';
+import { Roles } from 'src/auth/roles.decorator';
+import { RolesGuard } from 'src/auth/roles.guard';
+import { CLINICAL_ROLES } from './clinical-roles';
 import { CreateRoomDto, createRoomSchema } from './dto/create-room.dto';
 import { CreateTicketDto, createTicketSchema } from './dto/create-ticket.dto';
 import {
@@ -19,7 +22,8 @@ import {
 import { TelemedicineService } from './telemedicine.service';
 
 @Controller('telemedicine')
-@UseGuards(JwtGuard)
+@UseGuards(JwtGuard, RolesGuard)
+@Roles(...CLINICAL_ROLES)
 export class TelemedicineController {
   constructor(private readonly telemedicineService: TelemedicineService) {}
 
