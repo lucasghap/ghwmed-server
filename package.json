@@ -33,6 +33,7 @@
     "@nestjs/platform-express": "^9.0.0",
     "@prisma/client": "5.12.1",
     "aws-sdk": "^2.1692.0",
+    "axios": "^1.13.2",
     "bcryptjs": "^2.4.3",
     "dotenv": "^16.4.5",
     "jsonwebtoken": "^9.0.2",
