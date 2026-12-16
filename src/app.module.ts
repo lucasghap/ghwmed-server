@@ -15,9 +15,10 @@ import { AdminModule } from './admin/admin.module';
 import { MedicalRecordsModule } from './medical-records/medical-records.module';
 import { LabExamsModule } from './lab-exams/lab-exams.module';
 import { ShiftsModule } from './shifts/shifts.module';
+import { TelemedicineModule } from './telemedicine/telemedicine.module';
 
 @Module({
-  imports: [OracleModule, SchedulesModule, AttendancesModule, CompaniesModule, UsersModule, AuthModule, DiagnosticsModule, AllergiesModule, ExamsImageModule, PrescriptionsModule, PasswordsModule, SchedulesAssistedsModule, AdminModule, MedicalRecordsModule, LabExamsModule, ShiftsModule],
+  imports: [OracleModule, SchedulesModule, AttendancesModule, CompaniesModule, UsersModule, AuthModule, DiagnosticsModule, AllergiesModule, ExamsImageModule, PrescriptionsModule, PasswordsModule, SchedulesAssistedsModule, AdminModule, MedicalRecordsModule, LabExamsModule, ShiftsModule, TelemedicineModule],
   controllers: [],
   providers: [],
 })
