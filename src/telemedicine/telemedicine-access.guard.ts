@@ -2,11 +2,21 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  ServiceUnavailableException,
   Injectable,
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { TelemedicineAccessService } from './telemedicine-access.service';
+import {
+  AccessDeniedReason,
+  TelemedicineAccessService,
+} from './telemedicine-access.service';
+
+const DENIED_MESSAGES: Record<AccessDeniedReason, string> = {
+  not_configured: 'Teleconsulta não configurada',
+  module_disabled: 'Teleconsulta não habilitada para esta unidade',
+  ghealthway_unreachable: 'Não foi possível verificar a Teleconsulta agora',
+};
 
 export const ALLOW_WHEN_DISABLED_KEY = 'telemedicine:allow-when-disabled';
 
@@ -33,10 +43,18 @@ export class TelemedicineAccessGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
 
-    if (!(await this.access.isEnabled(request.user?.sub))) {
-      throw new ForbiddenException(
-        'Teleconsulta não habilitada para esta unidade',
-      );
+    const access = await this.access.getAccess(request.user?.sub);
+
+    if (!access.enabled) {
+      const body = {
+        message: DENIED_MESSAGES[access.reason],
+        reason: access.reason,
+      };
+
+      // Falha para falar com o Ghealthway não é falta de permissão: 503, para tentar de novo
+      throw access.reason === 'ghealthway_unreachable'
+        ? new ServiceUnavailableException(body)
+        : new ForbiddenException(body);
     }
 
     return true;

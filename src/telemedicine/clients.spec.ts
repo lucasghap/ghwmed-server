@@ -5,6 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import axios from 'axios';
+import { GhealthwayConfigService } from './ghealthway-config.service';
 import { GhealthwayClient } from './ghealthway.client';
 import { GteleClient } from './gtele.client';
 
@@ -64,21 +65,84 @@ describe('GteleClient', () => {
   });
 });
 
+function buildGhealthwayClient(stored: any = null) {
+  const prisma = {
+    integration: { findFirst: jest.fn().mockResolvedValue(stored) },
+  };
+  const client = new GhealthwayClient(
+    new GhealthwayConfigService(prisma as any),
+  );
+
+  return { client, prisma };
+}
+
+const storedIntegration = {
+  id: 'int-1',
+  type: 'TELEMEDICINE',
+  status: 'ACTIVE',
+  url: 'https://ghw.example.com/',
+  token: 'ghw_banco_chave_longa_123',
+};
+
 describe('GhealthwayClient', () => {
   it('responde 503 quando a integração não está configurada', async () => {
     delete process.env.GHEALTHWAY_API_URL;
     delete process.env.GHEALTHWAY_API_KEY;
 
     await expect(
-      new GhealthwayClient().searchPatients('dan'),
+      buildGhealthwayClient().client.searchPatients('dan'),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('lê URL e API key da integração cadastrada no banco', async () => {
+    process.env.GHEALTHWAY_API_URL = 'http://do-env';
+    process.env.GHEALTHWAY_API_KEY = 'ghw_do_env';
+    request.mockResolvedValueOnce({ data: { patients: [] } });
+
+    await buildGhealthwayClient(storedIntegration).client.searchPatients('dan');
+
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        baseURL: 'https://ghw.example.com',
+        headers: { 'x-api-key': 'ghw_banco_chave_longa_123' },
+      }),
+    );
+  });
+
+  it('sem cadastro no banco cai no .env (grday)', async () => {
+    process.env.GHEALTHWAY_API_URL = 'http://do-env/';
+    process.env.GHEALTHWAY_API_KEY = 'ghw_do_env';
+    request.mockResolvedValueOnce({ data: { patients: [] } });
+
+    await buildGhealthwayClient(null).client.searchPatients('dan');
+
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        baseURL: 'http://do-env',
+        headers: { 'x-api-key': 'ghw_do_env' },
+      }),
+    );
+  });
+
+  it('integração cadastrada e inativa não volta para o .env', async () => {
+    process.env.GHEALTHWAY_API_URL = 'http://do-env';
+    process.env.GHEALTHWAY_API_KEY = 'ghw_do_env';
+    const { client } = buildGhealthwayClient({
+      ...storedIntegration,
+      status: 'INACTIVE',
+    });
+
+    await expect(client.searchPatients('dan')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('envia o id do médico no header só quando ele é informado', async () => {
     process.env.GHEALTHWAY_API_URL = 'http://localhost:3333';
     process.env.GHEALTHWAY_API_KEY = 'ghw_chave';
     request.mockResolvedValue({ data: { patients: [] } });
-    const client = new GhealthwayClient();
+    const { client } = buildGhealthwayClient();
 
     await client.searchPatients('dan', 'doctor-1');
     await client.getPatient('p1');
@@ -92,26 +156,100 @@ describe('GhealthwayClient', () => {
     });
   });
 
-  it('consulta se o módulo GTele está habilitado na unidade da API key', async () => {
-    process.env.GHEALTHWAY_API_URL = 'http://localhost:3333';
-    process.env.GHEALTHWAY_API_KEY = 'ghw_chave';
-    request.mockResolvedValueOnce({ data: { enabled: true } });
+  describe('checkStatus', () => {
+    it('consulta se o módulo GTele está habilitado na unidade da API key', async () => {
+      process.env.GHEALTHWAY_API_URL = 'http://localhost:3333';
+      process.env.GHEALTHWAY_API_KEY = 'ghw_chave';
+      request.mockResolvedValueOnce({ data: { enabled: true } });
 
-    await expect(new GhealthwayClient().getGteleStatus()).resolves.toEqual({
-      enabled: true,
+      await expect(
+        buildGhealthwayClient().client.checkStatus(),
+      ).resolves.toEqual({
+        ok: true,
+        enabled: true,
+      });
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/gtele/integration/status',
+          headers: { 'x-api-key': 'ghw_chave' },
+          maxRedirects: 0,
+        }),
+      );
     });
-    expect(request).toHaveBeenCalledWith(
-      expect.objectContaining({
-        url: '/gtele/integration/status',
-        headers: { 'x-api-key': 'ghw_chave' },
-      }),
-    );
+
+    it('módulo desligado vem como ok com enabled false', async () => {
+      process.env.GHEALTHWAY_API_URL = 'http://localhost:3333';
+      process.env.GHEALTHWAY_API_KEY = 'ghw_chave';
+      request.mockResolvedValueOnce({ data: { enabled: false } });
+
+      await expect(
+        buildGhealthwayClient().client.checkStatus(),
+      ).resolves.toEqual({
+        ok: true,
+        enabled: false,
+      });
+    });
+
+    it('sem configuração: not_configured, sem chamar o Ghealthway', async () => {
+      delete process.env.GHEALTHWAY_API_URL;
+      delete process.env.GHEALTHWAY_API_KEY;
+
+      await expect(
+        buildGhealthwayClient().client.checkStatus(),
+      ).resolves.toEqual({
+        ok: false,
+        reason: 'not_configured',
+      });
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it.each([401, 403])('HTTP %i: key recusada', async (status) => {
+      request.mockRejectedValueOnce({ response: { status } });
+
+      await expect(
+        buildGhealthwayClient(storedIntegration).client.checkStatus(),
+      ).resolves.toEqual({ ok: false, reason: 'invalid_key' });
+    });
+
+    it('sem resposta ou erro do servidor: unreachable', async () => {
+      const { client } = buildGhealthwayClient(storedIntegration);
+
+      request.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+      await expect(client.checkStatus()).resolves.toEqual({
+        ok: false,
+        reason: 'unreachable',
+      });
+
+      request.mockRejectedValueOnce({ response: { status: 502 } });
+      await expect(client.checkStatus()).resolves.toEqual({
+        ok: false,
+        reason: 'unreachable',
+      });
+    });
+
+    it('testa URL e key informadas sem ler a configuração salva', async () => {
+      request.mockResolvedValueOnce({ data: { enabled: true } });
+      const { client, prisma } = buildGhealthwayClient(storedIntegration);
+
+      await client.checkStatus({
+        baseURL: 'https://novo.example.com',
+        apiKey: 'ghw_nova',
+      });
+
+      expect(prisma.integration.findFirst).not.toHaveBeenCalled();
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          baseURL: 'https://novo.example.com',
+          headers: { 'x-api-key': 'ghw_nova' },
+        }),
+      );
+    });
   });
 
   it('busca pacientes com a API key da unidade e mapeia 404', async () => {
     process.env.GHEALTHWAY_API_URL = 'http://localhost:3333';
     process.env.GHEALTHWAY_API_KEY = 'ghw_chave';
-    const client = new GhealthwayClient();
+    const { client } = buildGhealthwayClient();
     request.mockResolvedValueOnce({
       data: { health_unit_id: 'u', patients: [] },
     });
