@@ -27,6 +27,7 @@ enum IntegrationType {
   IMAGE_EXAM
   LAB_EXAM
   MEDICAL_RECORD_DOCUMENT
+  TELEMEDICINE
 }
 
 enum IntegrationStatus {

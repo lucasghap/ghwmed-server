@@ -39,7 +39,7 @@ export class TelemedicineController {
   @Get('access')
   @AllowWhenDisabled()
   async getAccess(@CurrentUser() user: AuthUser) {
-    return { enabled: await this.access.isEnabled(user.id) };
+    return this.access.getAccess(user.id);
   }
 
   @Get('patients')

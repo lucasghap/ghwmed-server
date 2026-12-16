@@ -40,7 +40,10 @@ export class AdminIntegrationsService {
   async list(query: ListIntegrationsDto) {
     const search = query.search?.trim()
 
-    const where: Prisma.IntegrationWhereInput = {}
+    // A Teleconsulta tem rota própria (uma por instalação, key sem eco): fora desta lista
+    const where: Prisma.IntegrationWhereInput = {
+      type: { not: IntegrationType.TELEMEDICINE },
+    }
 
     if (query.type) {
       this.assertType(query.type)
@@ -178,7 +181,7 @@ export class AdminIntegrationsService {
       where: { id },
     })
 
-    if (!integration) {
+    if (!integration || integration.type === IntegrationType.TELEMEDICINE) {
       throw new NotFoundException('Integração não encontrada')
     }
 
@@ -307,7 +310,7 @@ export class AdminIntegrationsService {
   }
 
   private assertType(type: IntegrationType) {
-    if (!INTEGRATION_TYPES.includes(type)) {
+    if (!(INTEGRATION_TYPES as readonly IntegrationType[]).includes(type)) {
       throw new BadRequestException('Tipo de integração inválido')
     }
   }
