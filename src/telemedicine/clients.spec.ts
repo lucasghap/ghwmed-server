@@ -138,22 +138,18 @@ describe('GhealthwayClient', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('envia o id do médico no header só quando ele é informado', async () => {
+  it('envia só a API key no header, sem identificar o médico', async () => {
     process.env.GHEALTHWAY_API_URL = 'http://localhost:3333';
     process.env.GHEALTHWAY_API_KEY = 'ghw_chave';
     request.mockResolvedValue({ data: { patients: [] } });
     const { client } = buildGhealthwayClient();
 
-    await client.searchPatients('dan', 'doctor-1');
+    await client.searchPatients('dan');
     await client.getPatient('p1');
 
-    expect(request.mock.calls[0][0].headers).toEqual({
-      'x-api-key': 'ghw_chave',
-      'x-gtele-actor-id': 'doctor-1',
-    });
-    expect(request.mock.calls[1][0].headers).toEqual({
-      'x-api-key': 'ghw_chave',
-    });
+    for (const call of request.mock.calls) {
+      expect(call[0].headers).toEqual({ 'x-api-key': 'ghw_chave' });
+    }
   });
 
   describe('checkStatus', () => {

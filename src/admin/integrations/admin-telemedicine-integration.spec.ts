@@ -33,13 +33,11 @@ const stored = {
 function build(current: any = null, envConfig: any = null) {
   const prisma = {
     integration: {
-      create: jest
-        .fn()
-        .mockImplementation(async ({ data }) => ({
-          id: 'new',
-          type: 'TELEMEDICINE',
-          ...data,
-        })),
+      create: jest.fn().mockImplementation(async ({ data }) => ({
+        id: 'new',
+        type: 'TELEMEDICINE',
+        ...data,
+      })),
       update: jest
         .fn()
         .mockImplementation(async ({ data }) => ({ ...current, ...data })),
@@ -230,6 +228,61 @@ describe('AdminTelemedicineIntegrationService.save', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     },
   );
+
+  it('grava o modo e os CPFs de médicos de teste normalizados', async () => {
+    const { service, prisma } = build(stored);
+
+    const result: any = await service.save('admin-1', {
+      mode: 'test',
+      test_cpfs: '149.397.686-94; 52998224725\n14939768694',
+    });
+
+    expect(prisma.integration.update.mock.calls[0][0].data.config).toEqual({
+      mode: 'test',
+      test_cpfs: ['14939768694', '52998224725'],
+    });
+    expect(result.mode).toBe('test');
+    expect(result.test_cpfs).toEqual(['14939768694', '52998224725']);
+  });
+
+  it('modo e CPFs omitidos mantêm o que já estava gravado', async () => {
+    const { service, prisma } = build({
+      ...stored,
+      config: { mode: 'live', test_cpfs: ['14939768694'] },
+    });
+
+    await service.save('admin-1', { url: 'https://api.ghealthway.com' });
+
+    expect(prisma.integration.update.mock.calls[0][0].data.config).toEqual({
+      mode: 'live',
+      test_cpfs: ['14939768694'],
+    });
+  });
+
+  it('recusa modo inválido, CPF inválido e lista grande demais, sem gravar', async () => {
+    const { service, prisma } = build(stored);
+    const many = Array.from({ length: 51 }, (_, i) => String(10000000000 + i));
+
+    await expect(
+      service.save('admin-1', { mode: 'ligado' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.save('admin-1', { mode: 'test', test_cpfs: '111.111.111-11' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.save('admin-1', { mode: 'test', test_cpfs: many.join(',') }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.integration.update).not.toHaveBeenCalled();
+  });
+
+  it('sem cadastro a tela vem desligada e sem CPFs', async () => {
+    const { service } = build(null);
+
+    await expect(service.get()).resolves.toMatchObject({
+      mode: 'off',
+      test_cpfs: [],
+    });
+  });
 
   it('recusa status inválido', async () => {
     await expect(

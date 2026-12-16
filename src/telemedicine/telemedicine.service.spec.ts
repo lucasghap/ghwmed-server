@@ -74,7 +74,7 @@ describe('TelemedicineService', () => {
 
     await service.createRoom('doctor-1', 'patient-1');
 
-    expect(ghealthway.getPatient).toHaveBeenCalledWith('patient-1', 'doctor-1');
+    expect(ghealthway.getPatient).toHaveBeenCalledWith('patient-1');
     expect(gtele.createRoom).toHaveBeenCalledWith({
       health_unit_id: 'unit-1',
       patient_external_id: 'patient-1',

@@ -18,8 +18,23 @@ const enabled = { ok: true, enabled: true };
 const moduleOff = { ok: true, enabled: false };
 const failure = (reason: string) => ({ ok: false, reason });
 
-function buildAccess(checkStatus: jest.Mock) {
-  return new TelemedicineAccessService({ checkStatus } as any);
+const DOCTOR_CPF = '14939768694';
+
+// `integration` é o que o admin gravou (null = sem cadastro, só .env); `cpf` é o CPF do médico logado
+function buildAccess(
+  checkStatus: jest.Mock,
+  integration: any = { config: { mode: 'live' } },
+  cpf: string | null = DOCTOR_CPF,
+) {
+  const prisma = {
+    user: { findUnique: jest.fn().mockResolvedValue({ cpf }) },
+  };
+
+  return new TelemedicineAccessService(
+    { checkStatus } as any,
+    { getStored: jest.fn().mockResolvedValue(integration) } as any,
+    prisma as any,
+  );
 }
 
 function contextFor(route: keyof TelemedicineController, userId = 'doctor-1') {
@@ -138,10 +153,10 @@ describe('TelemedicineAccessGuard', () => {
     'endRoom',
   ] as const;
 
-  function buildGuard(result: object) {
+  function buildGuard(result: object, integration?: any) {
     return new TelemedicineAccessGuard(
       new Reflector(),
-      buildAccess(jest.fn().mockResolvedValue(result)),
+      buildAccess(jest.fn().mockResolvedValue(result), integration),
     );
   }
 
@@ -186,41 +201,116 @@ describe('TelemedicineAccessGuard', () => {
     });
   });
 
-  describe('médico testador', () => {
-    const original = process.env.GTELE_TESTER_USER_IDS;
+  describe('modo da integração no GDoctor', () => {
+    const withMode = (config: object) => ({ config });
 
-    afterEach(() => {
-      process.env.GTELE_TESTER_USER_IDS = original;
-    });
+    it('desligado: bloqueia e nem consulta o Ghealthway', async () => {
+      const status = jest.fn().mockResolvedValue(enabled);
+      const access = buildAccess(status, withMode({ mode: 'off' }));
 
-    it('passa com o módulo desligado, sem consultar o Ghealthway', async () => {
-      process.env.GTELE_TESTER_USER_IDS = 'outro, doctor-1';
-      const status = jest.fn().mockResolvedValue(moduleOff);
-      const guard = new TelemedicineAccessGuard(
-        new Reflector(),
-        buildAccess(status),
-      );
-
-      await expect(guard.canActivate(contextFor('createRoom'))).resolves.toBe(
-        true,
-      );
+      await expect(access.getAccess('doctor-1')).resolves.toEqual({
+        enabled: false,
+        reason: 'module_disabled',
+      });
       expect(status).not.toHaveBeenCalled();
     });
 
-    it('quem não está na lista continua bloqueado', async () => {
-      process.env.GTELE_TESTER_USER_IDS = 'outro';
-
+    it('sem modo gravado a teleconsulta fica desligada', async () => {
       await expect(
-        buildGuard(moduleOff).canActivate(contextFor('createRoom')),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+        buildAccess(
+          jest.fn().mockResolvedValue(enabled),
+          withMode({}),
+        ).isEnabled('doctor-1'),
+      ).resolves.toBe(false);
     });
 
-    it('o resultado do testador não vaza para os demais pelo cache', async () => {
-      process.env.GTELE_TESTER_USER_IDS = 'doctor-1';
-      const access = buildAccess(jest.fn().mockResolvedValue(moduleOff));
+    it('em teste: só o médico cujo CPF está na lista (com Ghealthway liberado)', async () => {
+      const config = withMode({ mode: 'test', test_cpfs: [DOCTOR_CPF] });
+
+      await expect(
+        buildAccess(jest.fn().mockResolvedValue(enabled), config).getAccess(
+          'doctor-1',
+        ),
+      ).resolves.toEqual({ enabled: true });
+      await expect(
+        buildAccess(
+          jest.fn().mockResolvedValue(enabled),
+          config,
+          '52998224725',
+        ).getAccess('doctor-2'),
+      ).resolves.toEqual({ enabled: false, reason: 'not_in_test_list' });
+      await expect(
+        buildAccess(
+          jest.fn().mockResolvedValue(enabled),
+          config,
+          null,
+        ).getAccess('doctor-3'),
+      ).resolves.toEqual({ enabled: false, reason: 'not_in_test_list' });
+    });
+
+    it('em teste sem usuário identificado: bloqueia', async () => {
+      await expect(
+        buildAccess(
+          jest.fn().mockResolvedValue(enabled),
+          withMode({ mode: 'test', test_cpfs: [DOCTOR_CPF] }),
+        ).getAccess(undefined),
+      ).resolves.toMatchObject({ reason: 'not_in_test_list' });
+    });
+
+    it('liberado no GDoctor mas desligado no Ghealthway: bloqueia (os dois lados precisam permitir)', async () => {
+      await expect(
+        buildAccess(
+          jest.fn().mockResolvedValue(moduleOff),
+          withMode({ mode: 'live' }),
+        ).getAccess('doctor-1'),
+      ).resolves.toEqual({ enabled: false, reason: 'module_disabled' });
+    });
+
+    it('a resposta do Ghealthway em cache não libera quem está fora da lista de teste', async () => {
+      const status = jest.fn().mockResolvedValue(enabled);
+      const prisma = {
+        user: {
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce({ cpf: DOCTOR_CPF })
+            .mockResolvedValueOnce({ cpf: '52998224725' }),
+        },
+      };
+      const access = new TelemedicineAccessService(
+        { checkStatus: status } as any,
+        {
+          getStored: jest.fn().mockResolvedValue({
+            config: { mode: 'test', test_cpfs: [DOCTOR_CPF] },
+          }),
+        } as any,
+        prisma as any,
+      );
 
       await expect(access.isEnabled('doctor-1')).resolves.toBe(true);
       await expect(access.isEnabled('doctor-2')).resolves.toBe(false);
+    });
+
+    it('sem integração cadastrada (.env do grday): o Ghealthway decide', async () => {
+      await expect(
+        buildAccess(jest.fn().mockResolvedValue(enabled), null).isEnabled(),
+      ).resolves.toBe(true);
+    });
+  });
+
+  it('mensagem de quem não está na lista de teste', async () => {
+    const error: any = await buildGuard(
+      { ok: true, enabled: true },
+      {
+        config: { mode: 'test', test_cpfs: [] },
+      },
+    )
+      .canActivate(contextFor('listRooms'))
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect(error.getResponse()).toMatchObject({
+      reason: 'not_in_test_list',
+      message: expect.stringContaining('lista de teste'),
     });
   });
 

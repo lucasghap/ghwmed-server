@@ -32,8 +32,7 @@ export type GhealthwayStatusResult = {
 export class GhealthwayClient {
   constructor(private readonly config: GhealthwayConfigService) {}
 
-  // `actorId` é o médico logado: o Ghealthway confere se ele é testador quando o módulo está desligado
-  searchPatients(search: string, actorId?: string) {
+  searchPatients(search: string) {
     return this.request<{
       health_unit_id: string;
       patients: GhealthwayPatient[];
@@ -41,7 +40,6 @@ export class GhealthwayClient {
       method: 'GET',
       url: '/gtele/integration/patients',
       params: { search },
-      actorId,
     });
   }
 
@@ -81,18 +79,14 @@ export class GhealthwayClient {
     }
   }
 
-  getPatient(patientId: string, actorId?: string) {
+  getPatient(patientId: string) {
     return this.request<GhealthwayPatient & { health_unit_id: string }>({
       method: 'GET',
       url: `/gtele/integration/patients/${encodeURIComponent(patientId)}`,
-      actorId,
     });
   }
 
-  private async request<T>(
-    config: AxiosRequestConfig & { actorId?: string },
-  ): Promise<T> {
-    const { actorId, ...axiosConfig } = config;
+  private async request<T>(axiosConfig: AxiosRequestConfig): Promise<T> {
     const resolved = await this.config.resolve();
 
     if (!resolved) {
@@ -108,7 +102,6 @@ export class GhealthwayClient {
         maxRedirects: 0,
         headers: {
           'x-api-key': resolved.apiKey,
-          ...(actorId ? { 'x-gtele-actor-id': actorId } : {}),
         },
         timeout: GHEALTHWAY_REQUEST_TIMEOUT_MS,
       });

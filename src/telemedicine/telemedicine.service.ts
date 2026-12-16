@@ -15,7 +15,7 @@ export class TelemedicineService {
   ) {}
 
   async searchPatients(userId: string, search: string) {
-    const { patients } = await this.ghealthway.searchPatients(search, userId);
+    const { patients } = await this.ghealthway.searchPatients(search);
 
     return patients;
   }
@@ -23,7 +23,7 @@ export class TelemedicineService {
   async createRoom(userId: string, patientId: string) {
     const doctor = await this.findDoctor(userId);
     // Nome e unidade do paciente vêm sempre do Ghealthway, nunca do front
-    const patient = await this.ghealthway.getPatient(patientId, userId);
+    const patient = await this.ghealthway.getPatient(patientId);
 
     // Um médico não abre duas salas ativas com o mesmo paciente
     const activeRooms = await this.listRooms(userId);

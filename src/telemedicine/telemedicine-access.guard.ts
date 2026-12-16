@@ -15,6 +15,7 @@ import {
 const DENIED_MESSAGES: Record<AccessDeniedReason, string> = {
   not_configured: 'Teleconsulta não configurada',
   module_disabled: 'Teleconsulta não habilitada para esta unidade',
+  not_in_test_list: 'Você não está na lista de teste da Teleconsulta',
   ghealthway_unreachable: 'Não foi possível verificar a Teleconsulta agora',
 };
 

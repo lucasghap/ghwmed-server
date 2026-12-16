@@ -12,6 +12,13 @@ import {
 } from 'src/telemedicine/ghealthway-config.service';
 import { GhealthwayClient } from 'src/telemedicine/ghealthway.client';
 import { TelemedicineAccessService } from 'src/telemedicine/telemedicine-access.service';
+import {
+  MAX_TEST_CPFS,
+  TELEMEDICINE_MODES,
+  TelemedicineMode,
+  parseCpfInput,
+  readModeConfig,
+} from 'src/telemedicine/telemedicine-mode';
 import { AUDIT_ACTIONS, AdminAuditService } from '../admin-audit.service';
 import {
   SaveTelemedicineIntegrationDto,
@@ -120,6 +127,8 @@ export class AdminTelemedicineIntegrationService {
       url: fromEnv?.baseURL ?? DEFAULT_GHEALTHWAY_API_URL,
       default_url: DEFAULT_GHEALTHWAY_API_URL,
       status: IntegrationStatus.ACTIVE,
+      mode: 'off' as TelemedicineMode,
+      test_cpfs: [] as string[],
       has_key: false,
       key_preview: null,
     };
@@ -132,6 +141,7 @@ export class AdminTelemedicineIntegrationService {
     );
     const apiKey = parseApiKey(dto.api_key);
     const status = this.parseStatus(dto.status, stored?.status);
+    const modeConfig = this.parseModeConfig(dto, stored?.config);
 
     if (!apiKey && !stored?.token?.trim()) {
       throw new BadRequestException('Informe a API key da unidade');
@@ -149,6 +159,7 @@ export class AdminTelemedicineIntegrationService {
       provider: 'ghealthway',
       url,
       status,
+      config: modeConfig,
       ...(apiKey ? { token: apiKey } : {}),
       updated_at: new Date(),
     };
@@ -172,6 +183,8 @@ export class AdminTelemedicineIntegrationService {
       metadata: {
         type: saved.type,
         status: saved.status,
+        mode: modeConfig.mode,
+        test_cpfs_count: modeConfig.test_cpfs.length,
         key_updated: Boolean(apiKey),
       },
     });
@@ -231,6 +244,44 @@ export class AdminTelemedicineIntegrationService {
     return { ok: true, message: TEST_MESSAGES.ok };
   }
 
+  // Modo omitido mantém o atual; CPFs omitidos mantêm a lista atual (null/vazio limpa)
+  private parseModeConfig(
+    dto: SaveTelemedicineIntegrationDto,
+    current: unknown,
+  ) {
+    const stored = readModeConfig(current);
+
+    if (
+      dto.mode !== undefined &&
+      !TELEMEDICINE_MODES.includes(dto.mode as TelemedicineMode)
+    ) {
+      throw new BadRequestException('Situação da teleconsulta inválida');
+    }
+
+    let testCpfs = stored.testCpfs;
+
+    if (dto.test_cpfs !== undefined) {
+      const { cpfs, invalid, tooMany } = parseCpfInput(dto.test_cpfs);
+
+      if (invalid.length > 0) {
+        throw new BadRequestException(`CPF inválido: ${invalid.join(', ')}`);
+      }
+
+      if (tooMany) {
+        throw new BadRequestException(
+          `Informe no máximo ${MAX_TEST_CPFS} CPFs de teste`,
+        );
+      }
+
+      testCpfs = cpfs;
+    }
+
+    return {
+      mode: (dto.mode as TelemedicineMode | undefined) ?? stored.mode,
+      test_cpfs: testCpfs,
+    };
+  }
+
   private parseStatus(value: string | undefined, current?: IntegrationStatus) {
     if (value === undefined) {
       return current ?? IntegrationStatus.ACTIVE;
@@ -249,6 +300,7 @@ export class AdminTelemedicineIntegrationService {
   // A key nunca sai daqui inteira: só o prefixo mascarado e se existe
   private toPublic(integration: Integration) {
     const apiKey = integration.token?.trim();
+    const { mode, testCpfs } = readModeConfig(integration.config);
 
     return {
       configured: true,
@@ -256,6 +308,8 @@ export class AdminTelemedicineIntegrationService {
       url: integration.url,
       default_url: DEFAULT_GHEALTHWAY_API_URL,
       status: integration.status,
+      mode,
+      test_cpfs: testCpfs,
       has_key: Boolean(apiKey),
       key_preview: apiKey ? maskApiKey(apiKey) : null,
       updated_at: integration.updated_at,
