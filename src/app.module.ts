@@ -14,11 +14,12 @@ import { SchedulesAssistedsModule } from './schedules-assisteds/schedules-assist
 import { AdminModule } from './admin/admin.module';
 import { MedicalRecordsModule } from './medical-records/medical-records.module';
 import { LabExamsModule } from './lab-exams/lab-exams.module';
+import { PatientSearchModule } from './patient-search/patient-search.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { TelemedicineModule } from './telemedicine/telemedicine.module';
 
 @Module({
-  imports: [OracleModule, SchedulesModule, AttendancesModule, CompaniesModule, UsersModule, AuthModule, DiagnosticsModule, AllergiesModule, ExamsImageModule, PrescriptionsModule, PasswordsModule, SchedulesAssistedsModule, AdminModule, MedicalRecordsModule, LabExamsModule, ShiftsModule, TelemedicineModule],
+  imports: [OracleModule, SchedulesModule, AttendancesModule, CompaniesModule, UsersModule, AuthModule, DiagnosticsModule, AllergiesModule, ExamsImageModule, PrescriptionsModule, PasswordsModule, SchedulesAssistedsModule, AdminModule, MedicalRecordsModule, LabExamsModule, ShiftsModule, TelemedicineModule, PatientSearchModule],
   controllers: [],
   providers: [],
 })
