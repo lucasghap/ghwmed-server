@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common'
 import {
   Integration,
+  IntegrationDocumentRequestMode,
   IntegrationResponseMode,
   IntegrationStatus,
   IntegrationType,
@@ -16,6 +17,7 @@ import { CreateIntegrationDto } from './dto/create-integration.dto'
 import { ListIntegrationsDto } from './dto/list-integrations.dto'
 import { UpdateIntegrationDto } from './dto/update-integration.dto'
 import {
+  INTEGRATION_DOCUMENT_REQUEST_MODES,
   INTEGRATION_PROVIDERS,
   INTEGRATION_RESPONSE_MODES,
   INTEGRATION_TYPES,
@@ -219,6 +221,11 @@ export class AdminIntegrationsService {
     }
 
     const response = this.normalizeResponse(dto.response, type, isCreate, current)
+    const documentRequestMode = this.normalizeDocumentRequestMode(
+      dto.document_request_mode,
+      type,
+      current,
+    )
     const separateReport =
       type === IntegrationType.IMAGE_EXAM
         ? dto.separate_report ?? current?.separate_report ?? false
@@ -270,12 +277,34 @@ export class AdminIntegrationsService {
       ...(url !== undefined && { url }),
       ...(token !== undefined && { token }),
       response,
+      document_request_mode: documentRequestMode,
       separate_report: separateReport,
       report_url: reportUrl,
       report_response: reportResponse,
       ghapflow_integration: ghapflowIntegration,
       ...(dto.config !== undefined && { config: dto.config as Prisma.InputJsonValue }),
     }
+  }
+
+  /** Só documento de prontuário escolhe formato; o resto fica no padrão. */
+  private normalizeDocumentRequestMode(
+    value: IntegrationDocumentRequestMode | null | undefined,
+    type: IntegrationType,
+    current?: Integration,
+  ) {
+    if (type !== IntegrationType.MEDICAL_RECORD_DOCUMENT) {
+      return IntegrationDocumentRequestMode.JASPER
+    }
+
+    if (value === undefined || value === null) {
+      return current?.document_request_mode ?? IntegrationDocumentRequestMode.JASPER
+    }
+
+    if (!INTEGRATION_DOCUMENT_REQUEST_MODES.includes(value)) {
+      throw new BadRequestException('Formato de requisição inválido')
+    }
+
+    return value
   }
 
   private normalizeResponse(

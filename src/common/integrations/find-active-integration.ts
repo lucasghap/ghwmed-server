@@ -18,6 +18,7 @@ export async function findActiveIntegration(
   return {
     url: integration.url,
     response: integration.response,
+    document_request_mode: integration.document_request_mode,
     ghapflow_integration: integration.ghapflow_integration,
   }
 }

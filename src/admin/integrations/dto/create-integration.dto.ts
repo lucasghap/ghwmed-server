@@ -1,4 +1,5 @@
 import {
+  IntegrationDocumentRequestMode,
   IntegrationResponseMode,
   IntegrationStatus,
   IntegrationType,
@@ -12,6 +13,7 @@ export class CreateIntegrationDto {
   url: string
   token?: string | null
   response?: IntegrationResponseMode | null
+  document_request_mode?: IntegrationDocumentRequestMode
   separate_report?: boolean
   report_url?: string | null
   report_response?: IntegrationResponseMode | null

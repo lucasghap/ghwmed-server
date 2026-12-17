@@ -35,6 +35,14 @@ enum IntegrationStatus {
   INACTIVE
 }
 
+/// Como o documento de prontuário é pedido ao MV.
+enum IntegrationDocumentRequestMode {
+  /// POST do relatório do PEP (formato histórico).
+  JASPER
+  /// GET na API REST do MV PEP.
+  PEP_API
+}
+
 enum IntegrationResponseMode {
   OPEN_URL
   BASE64
@@ -101,6 +109,9 @@ model Integration {
   token  String?
 
   response IntegrationResponseMode?
+
+  /// Só usado em integrações de documento de prontuário.
+  document_request_mode IntegrationDocumentRequestMode @default(JASPER)
 
   separate_report      Boolean                   @default(false)
   report_url           String?

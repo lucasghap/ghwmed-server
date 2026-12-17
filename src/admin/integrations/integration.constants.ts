@@ -1,4 +1,8 @@
-import { IntegrationResponseMode, IntegrationType } from '@prisma/client'
+import {
+  IntegrationDocumentRequestMode,
+  IntegrationResponseMode,
+  IntegrationType,
+} from '@prisma/client'
 
 export const INTEGRATION_TYPES = [
   IntegrationType.IMAGE_EXAM,
@@ -17,4 +21,9 @@ export const INTEGRATION_PROVIDERS = [
   'custom',
   'ghap-flow',
   'pacs',
+] as const
+
+export const INTEGRATION_DOCUMENT_REQUEST_MODES = [
+  IntegrationDocumentRequestMode.JASPER,
+  IntegrationDocumentRequestMode.PEP_API,
 ] as const
