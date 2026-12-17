@@ -255,6 +255,7 @@ export class AdminIntegrationsService {
 
     const ghapflowIntegration =
       type === IntegrationType.LAB_EXAM ||
+      type === IntegrationType.MEDICAL_RECORD_DOCUMENT ||
       (type === IntegrationType.IMAGE_EXAM && separateReport)
         ? Boolean(dto.ghapflow_integration ?? current?.ghapflow_integration)
         : false

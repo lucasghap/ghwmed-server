@@ -20,4 +20,10 @@ export class MedicalRecordsController {
   findReportSource(@Param('id') id: string) {
     return this.medicalRecordsService.findReportSource(+id)
   }
+
+  /** Documento baixado pelo GHAP Flow; o token dele não passa pelo front. */
+  @Get('/documents/:id/download')
+  downloadDocument(@Param('id') id: string) {
+    return this.medicalRecordsService.downloadDocument(+id)
+  }
 }

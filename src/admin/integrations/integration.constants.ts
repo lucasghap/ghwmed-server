@@ -8,6 +8,7 @@ export const INTEGRATION_TYPES = [
   IntegrationType.IMAGE_EXAM,
   IntegrationType.LAB_EXAM,
   IntegrationType.MEDICAL_RECORD_DOCUMENT,
+  IntegrationType.ERP,
 ] as const
 
 export const INTEGRATION_RESPONSE_MODES = [

@@ -1,6 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { IntegrationType } from '@prisma/client';
+import { buildDocumentUrl } from 'src/common/integrations/document-url';
 import { findActiveIntegration } from 'src/common/integrations/find-active-integration';
+import { findErpIntegration } from 'src/common/integrations/find-erp-integration';
 import { OracleService } from 'src/oracle/oracle.service';
 import { PrismaService } from 'src/prima.service';
 
@@ -91,5 +97,72 @@ export class MedicalRecordsService {
     )
 
     return { documentId, integration }
+  }
+
+  /**
+   * Documento baixado pelo GHAP Flow, e não direto do MV.
+   *
+   * Existe porque a API REST do MV PEP exige autenticação no MV Autenticador
+   * (CAS) — um login SSO em dois tempos, com credenciais do servidor do
+   * cliente. O GHAP Flow já faz esse handshake para o portal do paciente;
+   * repetir aqui seria manter a mesma autenticação em dois lugares e espalhar
+   * a credencial do MV por mais um banco.
+   *
+   * A chamada sai daqui, e não do front, para o token do GHAP Flow não sair
+   * deste servidor.
+   */
+  async downloadDocument(documentId: number) {
+    const { integration } = await this.findReportSource(documentId)
+
+    if (!integration.ghapflow_integration) {
+      throw new BadRequestException(
+        'Documento não está configurado para download pelo GHAP Flow',
+      )
+    }
+
+    const erp = await findErpIntegration(this.prisma)
+
+    const response = await fetch(
+      `${erp.url}/documentos-prontuario/baixar-documento`,
+      {
+        method: 'POST',
+        headers: {
+          access_token: erp.token,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          cdDocumentoClinico: documentId,
+          url: buildDocumentUrl(integration.url, documentId),
+          // O GHAP Flow aceita o formato como veio do cadastro; versão antiga
+          // ignora o campo e segue no jasper, que é o comportamento dela.
+          modoRequisicao: integration.document_request_mode.toLowerCase(),
+        }),
+      },
+    )
+
+    const body = (await response.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null
+
+    if (!response.ok) {
+      throw new BadRequestException(
+        `GHAP Flow recusou o download (HTTP ${response.status})` +
+          (typeof body?.message === 'string' ? ` — ${body.message}` : ''),
+      )
+    }
+
+    const base64 = (body?.BASE64 ?? body?.base64) as string | undefined
+
+    if (!base64) {
+      throw new BadRequestException(
+        'Resposta inválida do GHAP Flow ao baixar o documento',
+      )
+    }
+
+    return {
+      base64,
+      extension: ((body?.EXTENSAO ?? body?.extensao) as string) || 'PDF',
+    }
   }
 }

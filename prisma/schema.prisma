@@ -28,6 +28,9 @@ enum IntegrationType {
   LAB_EXAM
   MEDICAL_RECORD_DOCUMENT
   TELEMEDICINE
+  /// GHAP Flow: a API que fala com o ERP MV no cliente. Usada quando um
+  /// documento ou laudo é baixado por ela em vez de direto do MV.
+  ERP
 }
 
 enum IntegrationStatus {
