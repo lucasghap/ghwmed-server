@@ -39,6 +39,9 @@ enum IntegrationResponseMode {
   OPEN_URL
   BASE64
   BUFFER
+  /// O gdoctor serve o sistema externo por baixo do próprio domínio: usado
+  /// quando o endereço é interno e o navegador do usuário não alcança.
+  PROXY
 }
 
 model User {

@@ -10,6 +10,7 @@ export const INTEGRATION_RESPONSE_MODES = [
   IntegrationResponseMode.OPEN_URL,
   IntegrationResponseMode.BASE64,
   IntegrationResponseMode.BUFFER,
+  IntegrationResponseMode.PROXY,
 ] as const
 
 export const INTEGRATION_PROVIDERS = [
