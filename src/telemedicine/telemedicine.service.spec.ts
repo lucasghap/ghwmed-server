@@ -50,14 +50,24 @@ function setup() {
       patients: [{ id: 'patient-1', name: 'Daniel', cpf_masked: '***' }],
     }),
     getPatient: jest.fn().mockResolvedValue(patient),
+    joinSchedule: jest.fn().mockResolvedValue(room({ id: 'room-7' })),
+    lookupSchedules: jest.fn().mockResolvedValue([]),
+  };
+  const oracle = {
+    query: jest
+      .fn()
+      .mockResolvedValue([
+        { id: 'sch-1', hrAgenda: '2026-12-18 14:00', status: 'A' },
+      ]),
   };
   const service = new TelemedicineService(
     prisma as any,
     gtele as any,
     ghealthway as any,
+    oracle as any,
   );
 
-  return { service, prisma, gtele, ghealthway };
+  return { service, prisma, gtele, ghealthway, oracle };
 }
 
 describe('TelemedicineService', () => {
@@ -184,5 +194,63 @@ describe('TelemedicineService', () => {
     await service.endRoom('doctor-1', 'room-1');
 
     expect(gtele.endRoom).toHaveBeenCalledWith('room-1');
+  });
+});
+
+describe('TelemedicineService, agendamentos de teleconsulta', () => {
+  it('médico entra na sala do agendamento e recebe o ticket', async () => {
+    const { service, ghealthway, gtele } = setup();
+
+    const result = await service.joinSchedule('doctor-1', 'sch-1');
+
+    expect(ghealthway.joinSchedule).toHaveBeenCalledWith('sch-1', {
+      doctor: { external_id: 'doctor-1', name: 'Dra. Ana', cpf: '11122233344' },
+      hr_agenda: '2026-12-18 14:00',
+    });
+    expect(gtele.getRoom).toHaveBeenCalledWith('room-7');
+    expect(result.room_id).toBe('room-7');
+  });
+
+  it('quem não é o prestador do agendamento recebe 404 sem chamar o Ghealthway', async () => {
+    const { service, ghealthway, oracle } = setup();
+    oracle.query.mockResolvedValue([]);
+
+    await expect(
+      service.joinSchedule('doctor-1', 'sch-9'),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(ghealthway.joinSchedule).not.toHaveBeenCalled();
+  });
+
+  it('agendamento cancelado no MV responde 410', async () => {
+    const { service, oracle } = setup();
+    oracle.query.mockResolvedValue([
+      { id: 'sch-1', hrAgenda: '2026-12-18 14:00', status: 'C' },
+    ]);
+
+    await expect(
+      service.joinSchedule('doctor-1', 'sch-1'),
+    ).rejects.toMatchObject({
+      status: 410,
+    });
+  });
+
+  it('o lookup só consulta ids em que o médico é prestador', async () => {
+    const { service, ghealthway } = setup();
+
+    await service.lookupSchedules('doctor-1', ['sch-1', 'sch-2']);
+
+    expect(ghealthway.lookupSchedules).toHaveBeenCalledWith(['sch-1']);
+  });
+
+  it('sem CPF o médico não vê agendamentos', async () => {
+    const { service, prisma, ghealthway } = setup();
+    prisma.user.findUnique.mockResolvedValue({ ...doctor, cpf: null });
+
+    await expect(
+      service.lookupSchedules('doctor-1', ['sch-1']),
+    ).resolves.toEqual([]);
+    expect(ghealthway.lookupSchedules).not.toHaveBeenCalled();
   });
 });

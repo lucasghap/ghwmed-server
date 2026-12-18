@@ -15,6 +15,7 @@ import { RolesGuard } from 'src/auth/roles.guard';
 import { CLINICAL_ROLES } from './clinical-roles';
 import { CreateRoomDto, createRoomSchema } from './dto/create-room.dto';
 import { CreateTicketDto, createTicketSchema } from './dto/create-ticket.dto';
+import { LookupSchedulesDto, lookupSchedulesSchema } from './dto/schedule.dto';
 import {
   SearchPatientsDto,
   searchPatientsSchema,
@@ -57,6 +58,28 @@ export class TelemedicineController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.telemedicineService.createRoom(user.id, body.patient_id);
+  }
+
+  @Post('schedules/lookup')
+  lookupSchedules(
+    @Body(new ZodValidationPipe(lookupSchedulesSchema))
+    body: LookupSchedulesDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.telemedicineService.lookupSchedules(user.id, body.schedule_ids);
+  }
+
+  @Post('schedules/:scheduleId/join')
+  joinSchedule(
+    @Param('scheduleId') scheduleId: string,
+    @Body(new ZodValidationPipe(createTicketSchema)) body: CreateTicketDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.telemedicineService.joinSchedule(
+      user.id,
+      scheduleId,
+      body.return_url,
+    );
   }
 
   @Get('rooms')

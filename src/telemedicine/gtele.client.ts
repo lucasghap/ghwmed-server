@@ -15,9 +15,10 @@ export type GteleRoom = {
   health_unit_id: string;
   patient_external_id: string;
   patient_name: string;
-  doctor_external_id: string;
+  doctor_external_id: string | null;
   doctor_name: string;
   status: GteleRoomStatus;
+  schedule_id?: string | null;
   started_at: string | null;
   ended_at: string | null;
   created_at: string;

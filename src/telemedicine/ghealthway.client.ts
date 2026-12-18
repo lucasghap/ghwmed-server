@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  HttpException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -11,6 +12,20 @@ export type GhealthwayPatient = {
   id: string;
   name: string;
   cpf_masked: string;
+};
+
+export type GhealthwayScheduleLookup = {
+  schedule_id: string;
+  teleconsult: boolean;
+  patient_registered: boolean;
+  room: { id: string; status: string; patient_present: boolean } | null;
+};
+
+export type GhealthwayScheduleRoom = {
+  id: string;
+  health_unit_id: string;
+  status: string;
+  doctor_external_id: string | null;
 };
 
 const GHEALTHWAY_REQUEST_TIMEOUT_MS = 10000;
@@ -86,7 +101,42 @@ export class GhealthwayClient {
     });
   }
 
-  private async request<T>(axiosConfig: AxiosRequestConfig): Promise<T> {
+  // Badge de "pacientes agendados": quais ids (Oracle) são teleconsulta, com a sala se já existir
+  lookupSchedules(scheduleIds: string[]) {
+    return this.request<GhealthwayScheduleLookup[]>(
+      {
+        method: 'POST',
+        url: '/gtele/integration/schedules/lookup',
+        data: { schedule_ids: scheduleIds },
+      },
+      { passthrough: true },
+    );
+  }
+
+  // Cria ou assume a sala do agendamento. O Ghealthway valida item, janela de 10 minutos e paciente.
+  joinSchedule(
+    scheduleId: string,
+    body: {
+      doctor: { external_id: string; name: string; cpf?: string };
+      hr_agenda: string;
+    },
+  ) {
+    return this.request<GhealthwayScheduleRoom>(
+      {
+        method: 'POST',
+        url: `/gtele/integration/schedules/${encodeURIComponent(
+          scheduleId,
+        )}/join`,
+        data: body,
+      },
+      { passthrough: true },
+    );
+  }
+
+  private async request<T>(
+    axiosConfig: AxiosRequestConfig,
+    options: { passthrough?: boolean } = {},
+  ): Promise<T> {
     const resolved = await this.config.resolve();
 
     if (!resolved) {
@@ -108,6 +158,13 @@ export class GhealthwayClient {
 
       return response.data;
     } catch (error) {
+      // Erros de regra do agendamento (janela, item, paciente) chegam ao médico com o motivo
+      const status = (error as any)?.response?.status;
+
+      if (options.passthrough && [403, 404, 409, 410, 422].includes(status)) {
+        throw new HttpException((error as any).response.data, status);
+      }
+
       throw this.toHttpException(error);
     }
   }
