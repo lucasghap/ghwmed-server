@@ -21,4 +21,10 @@ export class ExamsImageController {
   findReportSource(@Param('id') id: string) {
     return this.examsImageService.findReportSource(+id)
   }
+
+  /** Laudo baixado por este servidor; o token da integração não passa pelo front. */
+  @Get('/items/:id/report-download')
+  downloadReport(@Param('id') id: string) {
+    return this.examsImageService.downloadReport(+id)
+  }
 }

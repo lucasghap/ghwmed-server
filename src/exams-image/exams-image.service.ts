@@ -1,5 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { IntegrationStatus, IntegrationType } from '@prisma/client';
+import {
+  applyReportUrlValues,
+  extractOpenUrl,
+  toBase64,
+  withFelicioRochoSystem,
+} from 'src/common/integrations/report-url';
 import { OracleService } from 'src/oracle/oracle.service';
 import { PrismaService } from 'src/prima.service';
 
@@ -80,7 +90,82 @@ export class ExamsImageService {
         report_url: integration.report_url,
         report_response: integration.report_response,
         ghapflow_integration: integration.ghapflow_integration,
+        // Só se existe: o token em si não sai daqui.
+        has_token: Boolean(integration.token?.trim()),
       },
     }
+  }
+
+  /**
+   * Laudo buscado por este servidor, levando o token da integração.
+   *
+   * A rota de laudo do GHAP Flow responde `401 Unauthorized` sem o header
+   * `access_token` — é a mesma chamada que o Ghealthway faz. O download fica
+   * aqui, e não na camada web, para o token não sair deste servidor.
+   *
+   * A resposta nem sempre é PDF: laudo de anatomia patológica que mora em
+   * visualizador web volta como `{ mode: 'open_url', url }`, e aí o navegador
+   * é mandado para lá.
+   */
+  async downloadReport(itemRequestId: number) {
+    const { integration, ...item } = await this.findReportSource(itemRequestId)
+
+    if (!integration.separate_report || !integration.report_url) {
+      throw new BadRequestException('Laudo separado não configurado')
+    }
+
+    const url = withFelicioRochoSystem(
+      applyReportUrlValues(integration.report_url, {
+        cd_ped_rx: item.requestId,
+        cd_itped_rx: item.itemRequestId,
+        cd_atendimento: item.attendanceId,
+        cd_laudo: item.reportId,
+      }),
+    )
+
+    const token = await this.reportToken()
+
+    const response = await fetch(url, {
+      headers: token ? { access_token: token } : undefined,
+    })
+
+    if (!response.ok) {
+      throw new BadRequestException(
+        `O sistema do hospital recusou o laudo (HTTP ${response.status})` +
+          (response.status === 401 || response.status === 403
+            ? ' — confira o token da integração de exame de imagem.'
+            : ''),
+      )
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer())
+    const openUrl = extractOpenUrl(buffer)
+
+    if (openUrl) {
+      return { mode: 'open_url' as const, url: openUrl }
+    }
+
+    return { mode: 'base64' as const, base64: toBase64(buffer) }
+  }
+
+  /**
+   * Token da própria integração de exame de imagem; sem ele, o da integração
+   * do GHAP Flow, para não precisar cadastrar o mesmo token duas vezes.
+   */
+  private async reportToken() {
+    const integration = await this.findActiveIntegration()
+    const own = integration?.token?.trim()
+
+    if (own) return own
+
+    const erp = await this.prisma.integration.findFirst({
+      where: {
+        type: IntegrationType.ERP,
+        status: IntegrationStatus.ACTIVE,
+      },
+      orderBy: { created_at: 'desc' },
+    })
+
+    return erp?.token?.trim() || undefined
   }
 }
