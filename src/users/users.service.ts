@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { hash } from 'bcryptjs';
+import { compare, hash } from 'bcryptjs';
 import { OracleService } from 'src/oracle/oracle.service';
 import { PrismaService } from 'src/prima.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -116,6 +116,28 @@ export class UsersService {
     const { password, ...rest } = user;
 
     return rest;
+  }
+
+  async changePassword(id: string, currentPassword: string, newPassword: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+
+    if (!user) throw new NotFoundException('Usuário não encontrado');
+
+    const matches = user.password
+      ? await compare(currentPassword, user.password)
+      : false;
+
+    if (!matches) throw new BadRequestException('Senha atual incorreta');
+
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        password: await hash(newPassword, 8),
+        update_at: new Date(),
+      },
+    });
+
+    return { message: 'Senha atualizada com sucesso' };
   }
 
   async update(id: string, { name, email, cpf }: UpdateUserDto) {
