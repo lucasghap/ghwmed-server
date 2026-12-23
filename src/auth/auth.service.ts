@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt'
 import { compare } from 'bcryptjs'
 import { OracleService } from 'src/oracle/oracle.service'
 import { PrismaService } from 'src/prima.service'
+import { IP_LIMIT, LOGIN_LIMIT, LoginAttemptsService } from './login-attempts.service'
 import { CreateAuthDto } from './dto/create-auth.dto'
 import { PASSWORD_NOT_SET_MESSAGE, USER_ROLES, USER_STATUSES } from './roles'
 
@@ -23,14 +24,38 @@ export class AuthService {
   constructor(
     private oracle: OracleService,
     private prisma: PrismaService,
-    private jwtService: JwtService
+    private jwtService: JwtService,
+    private loginAttempts: LoginAttemptsService,
   ) {}
 
-  async create({ cpf, email, password, providerId, token }: CreateAuthDto) {
+  signToken(user: { id: string; email: string | null; role: string }) {
+    return this.jwtService.sign({
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+    })
+  }
+
+  async create({ cpf, email, password, providerId, token }: CreateAuthDto, ip?: string) {
     let providerMv: ProviderMv | null = null
+
+    // The per-IP bucket only makes sense when the proxy chain is configured
+    // (TRUST_PROXY), otherwise every request shares the proxy address.
+    const ipKey = process.env.TRUST_PROXY && ip ? `ip:${ip}` : null
+    const identifier = (cpf ? cpf.replace(/\D/g, '') : email?.trim().toLowerCase()) || null
+    const accountKey = !providerId && identifier ? `auth:${identifier}` : null
+
+    if (ipKey) this.loginAttempts.assertNotBlocked(ipKey)
+    if (accountKey) this.loginAttempts.assertNotBlocked(accountKey)
+
+    const registerFailure = () => {
+      if (ipKey) this.loginAttempts.registerFailure(ipKey, IP_LIMIT)
+      if (accountKey) this.loginAttempts.registerFailure(accountKey, LOGIN_LIMIT)
+    }
 
     // Signing in with a provider skips the password, so the PEP token is mandatory.
     if ((providerId || token) && token !== process.env.TOKEN_PEP) {
+      registerFailure()
       throw new BadRequestException('Token inválido')
     }
 
@@ -86,8 +111,10 @@ export class AuthService {
       })
     }
 
-    if (!user)
+    if (!user) {
+      registerFailure()
       throw new UnauthorizedException(invalidCredentialsMessage)
+    }
 
     if (user.status === USER_STATUSES.INACTIVE) {
       throw new UnauthorizedException('Usuário inativo')
@@ -99,6 +126,7 @@ export class AuthService {
 
     if (!providerId) {
       if (!password) {
+        registerFailure()
         throw new UnauthorizedException(invalidCredentialsMessage)
       }
 
@@ -108,17 +136,15 @@ export class AuthService {
 
       const passwordMatch = await compare(password, user.password)
 
-      if (!passwordMatch)
+      if (!passwordMatch) {
+        registerFailure()
         throw new UnauthorizedException(invalidCredentialsMessage)
+      }
     }
 
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-    }
+    if (accountKey) this.loginAttempts.reset(accountKey)
 
-    const accessToken = this.jwtService.sign(payload)
+    const accessToken = this.signToken(user)
 
     return {
       access_token: accessToken,

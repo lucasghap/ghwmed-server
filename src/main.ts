@@ -11,6 +11,11 @@ const PORT = process.env.PORT
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Hop count of the proxy chain in front of the API; never `true` (spoofable header).
+  if (process.env.TRUST_PROXY) {
+    app.set('trust proxy', Number(process.env.TRUST_PROXY))
+  }
+
   app.enableCors()
 
   app.useStaticAssets(join(process.cwd(), 'uploads'), {

@@ -28,6 +28,16 @@ export class JwtStrategyService extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Unathorized')
     }
 
+    // A password change revokes every token issued before it. Seconds on both
+    // sides: `iat` is truncated, so comparing in ms would reject the new token.
+    if (user.password_changed_at) {
+      const changedAt = Math.floor(user.password_changed_at.getTime() / 1000)
+
+      if (!payload.iat || payload.iat < changedAt) {
+        throw new UnauthorizedException('Unathorized')
+      }
+    }
+
     return {
       ...payload,
       role: user.role,

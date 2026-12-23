@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { hash } from 'bcryptjs';
+import { LoginAttemptsService, RESET_LIMIT } from 'src/auth/login-attempts.service';
 import { EmailsService } from 'src/emails/emails.service';
 import { PrismaService } from 'src/prima.service';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -15,9 +16,20 @@ export class PasswordsService {
   constructor(
     private prisma: PrismaService,
     private emailsService: EmailsService,
+    private loginAttempts: LoginAttemptsService,
   ) {}
 
+  /** Every call counts, hit or miss: these routes are public and CPF-keyed. */
+  private throttleByCpf(action: string, cpf: string) {
+    const key = `${action}:${cpf}`;
+
+    this.loginAttempts.assertNotBlocked(key);
+    this.loginAttempts.registerFailure(key, RESET_LIMIT);
+  }
+
   async forgotPassword({ cpf }: ForgotPasswordDto) {
+    this.throttleByCpf('forgot', cpf);
+
     const cpfExists = await this.prisma.user.findUnique({
       where: {
         cpf,
@@ -41,6 +53,8 @@ export class PasswordsService {
     await this.prisma.user.update({
       data: {
         password: passwordHash,
+        update_at: new Date(),
+        password_changed_at: new Date(),
       },
       where: {
         id: cpfExists.id,
@@ -56,6 +70,8 @@ export class PasswordsService {
 
   // Accounts created through the PEP have no password until the first CPF login.
   async setFirstPassword({ cpf, password }: SetFirstPasswordDto) {
+    this.throttleByCpf('first-access', cpf);
+
     const user = await this.prisma.user.findUnique({
       where: {
         cpf,

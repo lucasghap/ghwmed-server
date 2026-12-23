@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { compare, hash } from 'bcryptjs';
+import { AuthService } from 'src/auth/auth.service';
+import { LOGIN_LIMIT, LoginAttemptsService } from 'src/auth/login-attempts.service';
 import { OracleService } from 'src/oracle/oracle.service';
 import { PrismaService } from 'src/prima.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -28,6 +30,8 @@ export class UsersService {
   constructor(
     private prisma: PrismaService,
     private oracle: OracleService,
+    private authService: AuthService,
+    private loginAttempts: LoginAttemptsService,
   ) {}
 
   /**
@@ -119,6 +123,10 @@ export class UsersService {
   }
 
   async changePassword(id: string, currentPassword: string, newPassword: string) {
+    const attemptsKey = `pwd:${id}`;
+
+    this.loginAttempts.assertNotBlocked(attemptsKey);
+
     const user = await this.prisma.user.findUnique({ where: { id } });
 
     if (!user) throw new NotFoundException('Usuário não encontrado');
@@ -127,17 +135,29 @@ export class UsersService {
       ? await compare(currentPassword, user.password)
       : false;
 
-    if (!matches) throw new BadRequestException('Senha atual incorreta');
+    if (!matches) {
+      this.loginAttempts.registerFailure(attemptsKey, LOGIN_LIMIT);
+      throw new BadRequestException('Senha atual incorreta');
+    }
+
+    this.loginAttempts.reset(attemptsKey);
+
+    const now = new Date();
 
     await this.prisma.user.update({
       where: { id },
       data: {
         password: await hash(newPassword, 8),
-        update_at: new Date(),
+        update_at: now,
+        password_changed_at: now,
       },
     });
 
-    return { message: 'Senha atualizada com sucesso' };
+    // The old tokens stop working; the current session continues with this one.
+    return {
+      message: 'Senha atualizada com sucesso',
+      access_token: this.authService.signToken(user),
+    };
   }
 
   async update(id: string, { name, email, cpf }: UpdateUserDto) {

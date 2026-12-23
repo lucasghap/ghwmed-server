@@ -243,6 +243,7 @@ export class AdminUsersService {
       data: {
         password: await hash(password, 8),
         update_at: new Date(),
+        password_changed_at: new Date(),
       },
     })
 

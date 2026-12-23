@@ -67,6 +67,8 @@ model User {
   created_at DateTime @default(now())
   update_at  DateTime @default(now())
 
+  password_changed_at DateTime?
+
   schedulesAssisteds ScheduleAssisted[]
   auditLogs          AdminAuditLog[]
 

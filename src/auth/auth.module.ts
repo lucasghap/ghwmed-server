@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PrismaService } from 'src/prima.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { LoginAttemptsService } from './login-attempts.service';
 import { JwtStrategyService } from './jwt/jwt-strategy.service';
 import { RolesGuard } from './roles.guard';
 
@@ -11,12 +12,18 @@ import { RolesGuard } from './roles.guard';
     JwtModule.register({
       secret: process.env.JWT_SECRET,
       signOptions: {
-        expiresIn: '1000 day',
+        expiresIn: '30d',
       },
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, PrismaService, JwtStrategyService, RolesGuard],
-  exports: [RolesGuard],
+  providers: [
+    AuthService,
+    PrismaService,
+    JwtStrategyService,
+    RolesGuard,
+    LoginAttemptsService,
+  ],
+  exports: [RolesGuard, AuthService, LoginAttemptsService],
 })
 export class AuthModule {}
